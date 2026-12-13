@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سند - فحص أولي سري</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#E9F0F1; --card:#FFFFFF; --ink:#12313B; --muted:#5B7480;
+    --main:#1F5C6B; --main-soft:#D6E8EC; --line:#C9DADF; --alert:#A63D2F; --alert-soft:#F8E4E0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;
+       line-height:1.8;min-height:100vh;display:flex;justify-content:center;padding:20px 16px}
+  main{width:100%;max-width:520px}
+  .brand{font-weight:700;font-size:1.05rem;color:var(--main);margin:0 0 14px}
+  .brand a{color:inherit;text-decoration:none}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px 20px}
+  h1{font-size:1.5rem;line-height:1.5;margin:0 0 10px}
+  h2{font-size:1.25rem;line-height:1.7;margin:0 0 18px}
+  p{margin:0 0 14px;color:var(--muted)}
+  .hint{font-size:.9rem}
+  button{font:inherit;cursor:pointer}
+  .primary{width:100%;background:var(--main);color:#fff;border:0;border-radius:12px;padding:14px;font-weight:700;font-size:1.05rem}
+  .primary:hover{background:#184957}
+  .opt{display:block;width:100%;text-align:right;background:#fff;color:var(--ink);border:1.5px solid var(--line);
+       border-radius:12px;padding:13px 16px;margin-bottom:10px;font-size:1rem}
+  .opt:hover{border-color:var(--main);background:var(--main-soft)}
+  .opt.on{border-color:var(--main);background:var(--main-soft);font-weight:500}
+  .back{background:none;border:0;color:var(--muted);padding:8px 0;font-size:.95rem}
+  .bar{height:6px;background:var(--main-soft);border-radius:6px;margin-bottom:8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--main);width:0;transition:width .25s}
+  .count{font-size:.85rem;color:var(--muted);margin-bottom:16px}
+  .part{font-size:.95rem;color:var(--main);font-weight:500;margin-bottom:6px}
+  .alert{background:var(--alert-soft);border:1.5px solid var(--alert);border-radius:14px;padding:16px;margin-bottom:16px}
+  .alert h3{margin:0 0 6px;color:var(--alert);font-size:1.1rem}
+  .alert p{color:var(--ink);margin-bottom:10px}
+  .calls{display:flex;gap:8px}
+  .call{flex:1;display:block;text-align:center;background:var(--alert);color:#fff;text-decoration:none;
+        border-radius:10px;padding:10px 6px;line-height:1.5}
+  .call small{display:block;font-size:.8rem;opacity:.95}
+  .call b{display:block;font-size:1.3rem}
+  ul{margin:0 0 16px;padding-inline-start:20px;color:var(--ink)}
+  li{margin-bottom:6px}
+  .scores{display:flex;gap:10px;margin:0 0 16px}
+  .scores div{flex:1;background:var(--main-soft);border-radius:12px;padding:10px 12px;font-size:.9rem}
+  .scores b{display:block;font-size:1.05rem}
+  .note{font-size:.85rem;color:var(--muted);margin-top:16px}
+  .err{background:var(--alert-soft);border-radius:12px;padding:14px;color:var(--alert)}
+  .sos{margin-top:14px;text-align:center;font-size:.85rem;color:var(--muted)}
+  .sos a{color:var(--alert);font-weight:700;text-decoration:none;margin:0 4px;white-space:nowrap}
+  .primary.link{display:block;text-align:center;text-decoration:none}
+  .ghost{width:100%;background:#fff;color:var(--main);border:1.5px solid var(--main);border-radius:12px;padding:12px;font-weight:700;font-size:1rem}
+  .ghost:hover{background:var(--main-soft)}
+  :focus-visible{outline:3px solid var(--main);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <p class="brand"><a href="home.html">سند</a></p>
+  <div id="app" class="card" aria-live="polite">جارٍ التحميل…</div>
+  <div class="sos">عند الخطر: <a href="tel:997">الإسعاف 997</a> · <a href="tel:911">الطوارئ 911</a> · <a href="tel:937">الصحة 937</a></div>
+</main>
+
+<script>
+const API = location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
+const app = document.getElementById("app");
+let Q = null;            // الأسئلة من الخادم
+let steps = [];          // قائمة مدمجة: {part, text}
+let answers = [];        // إجابات المستخدم
+let i = 0;
+
+const LEVELS = {minimal:"خفيف جداً", mild:"خفيف", moderate:"متوسط", moderately_severe:"متوسط إلى شديد", severe:"شديد"};
+
+async function init(){
+  try{
+    const r = await fetch(API + "/api/questions");
+    Q = await r.json();
+    steps = [
+      ...Q.phq9.map(t => ({part:"phq9", text:t})),
+      ...Q.gad7.map(t => ({part:"gad7", text:t})),
+    ];
+    showIntro();
+  }catch(e){
+    app.innerHTML = '<div class="err"><b>تعذّر الاتصال بالخادم.</b><br>تأكد أن الخادم يعمل في الطرفية بالأمر:<br><code dir="ltr">python -m uvicorn main:app --reload</code></div>';
+  }
+}
+
+function showIntro(){
+  app.innerHTML = `
+    <h1>فحص أولي سري</h1>
+    <p>١٦ سؤالاً قصيراً تستغرق نحو ٣ دقائق، تساعدنا على فهم حالتك وتوجيهك للدعم المناسب.</p>
+    <p class="hint">هذا الفحص ليس تشخيصاً طبياً ولا بديلاً عن المختص. لا نطلب اسمك ولا بياناتك.</p>
+    <button class="primary" id="start">ابدأ الفحص</button>`;
+  document.getElementById("start").onclick = () => { answers = []; i = 0; showQ(); };
+}
+
+function showQ(){
+  const s = steps[i];
+  const lead = s.part === "phq9" ? "خلال الأسبوعين الماضيين، كم مرة أزعجك:" : "خلال الأسبوعين الماضيين، كم مرة عانيت من:";
+  const pct = Math.round((i / steps.length) * 100);
+  app.innerHTML = `
+    <div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+    <div class="count">السؤال ${i+1} من ${steps.length}</div>
+    <p class="part">${lead}</p>
+    <h2>${s.text}</h2>
+    <div id="opts"></div>
+    ${i > 0 ? '<button class="back" id="back">رجوع للسؤال السابق</button>' : ''}`;
+  const box = document.getElementById("opts");
+  Q.options.forEach((label, v) => {
+    const b = document.createElement("button");
+    b.className = "opt" + (answers[i] === v ? " on" : "");
+    b.textContent = label;
+    b.onclick = () => { answers[i] = v; i++; i < steps.length ? showQ() : submit(); };
+    box.appendChild(b);
+  });
+  const back = document.getElementById("back");
+  if(back) back.onclick = () => { i--; showQ(); };
+}
+
+async function submit(){
+  app.innerHTML = "جارٍ تحليل إجاباتك…";
+  try{
+    const r = await fetch(API + "/api/screen", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({phq9: answers.slice(0,9), gad7: answers.slice(9)})
+    });
+    if(!r.ok) throw new Error("bad response");
+    showResult(await r.json());
+  }catch(e){
+    app.innerHTML = '<div class="err">حدث خطأ أثناء إرسال الإجابات. تأكد أن الخادم يعمل ثم حاول مرة أخرى.</div>' +
+                    '<p></p><button class="primary" id="retry">حاول مرة أخرى</button>';
+    document.getElementById("retry").onclick = submit;
+  }
+}
+
+const MESSAGES = {
+  wellbeing:{
+    title:"مؤشراتك الحالية مطمئنة",
+    text:"لا تظهر إجاباتك علامات ضغط مرتفعة. حافظ على عاداتك الجيدة.",
+    tips:["نوم منتظم وحركة يومية","وقت للتواصل مع من تحب","عُد للفحص إذا تغيّر شعورك"]
+  },
+  self_help:{
+    title:"تظهر لديك بعض علامات الضغط",
+    text:"هذا شائع، وغالباً تساعد خطوات بسيطة. جرّب ما يلي:",
+    tips:["تمرين تنفس بطيء لخمس دقائق","تنظيم النوم وتقليل الكافيين","الحديث مع شخص تثق به","تدوين ما يشغل بالك"]
+  },
+  see_specialist:{
+    title:"ننصحك بالتحدث مع مختص",
+    text:"إجاباتك تشير إلى أن الدعم المتخصص قد يفيدك. طلب المساعدة خطوة قوة وليست ضعفاً.",
+    tips:["احجز موعداً مع أخصائي نفسي أو طبيب","اتصل بمركز الصحة الموحد 937 للتوجيه","شارك شخصاً قريباً منك بما تمرّ به"]
+  },
+  urgent:{
+    title:"سلامتك تهمّنا الآن",
+    text:"إجاباتك تشير إلى أنك تمرّ بوقت صعب جداً. من فضلك تواصل مع جهة مساعدة الآن، فلست وحدك.",
+    tips:["أخبر شخصاً قريباً منك أن يبقى معك","ابتعد عن أي شيء قد تؤذي به نفسك","اتصل بالأرقام أعلاه"]
+  }
+};
+
+function showResult(d){
+  const m = MESSAGES[d.route];
+  const calls = Object.entries(d.emergency_contacts || {})
+    .map(([name, num]) => `<a class="call" href="tel:${num}"><small>${name}</small><b>${num}</b></a>`).join("");
+  const alertBox = d.show_emergency ? `
+    <div class="alert" role="alert">
+      <h3>إذا كنت في خطر الآن</h3>
+      <p>اتصل فوراً بأحد الأرقام التالية:</p><div class="calls">${calls}</div>
+    </div>` : "";
+  app.innerHTML = `
+    ${alertBox}
+    <h1>${m.title}</h1>
+    <p>${m.text}</p>
+    <ul>${m.tips.map(t => `<li>${t}</li>`).join("")}</ul>
+    <div class="scores">
+      <div>الاكتئاب<b>${LEVELS[d.levels.phq9]}</b></div>
+      <div>القلق<b>${LEVELS[d.levels.gad7]}</b></div>
+    </div>
+    <a class="primary link" href="chat.html">تحدث مع المساعد</a>
+    <div style="height:10px"></div>
+    <button class="ghost" id="again">إعادة الفحص</button>
+    <p class="note">${d.disclaimer}</p>`;
+  document.getElementById("again").onclick = showIntro;
+}
+
+init();
+</script>
+</body>
+</html>

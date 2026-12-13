@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سند - المساعد</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#E9F0F1; --card:#FFFFFF; --ink:#12313B; --muted:#5B7480;
+    --main:#1F5C6B; --main-soft:#D6E8EC; --line:#C9DADF; --alert:#A63D2F; --alert-soft:#F8E4E0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;
+       line-height:1.8;display:flex;justify-content:center}
+  .app{width:100%;max-width:560px;height:100%;display:flex;flex-direction:column;padding:14px 14px 10px}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .brand{font-weight:700;color:var(--main);font-size:1.05rem;text-decoration:none}
+  header a{color:var(--main);font-size:.9rem;text-decoration:none}
+  .notice{background:var(--main-soft);border-radius:12px;padding:8px 12px;font-size:.85rem;color:var(--ink);margin-bottom:10px}
+  #log{flex:1;overflow-y:auto;padding:4px 2px;display:flex;flex-direction:column;gap:10px}
+  .msg{max-width:86%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word}
+  .bot{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-top-right-radius:4px}
+  .me{align-self:flex-end;background:var(--main);color:#fff;border-top-left-radius:4px}
+  .typing{color:var(--muted);font-size:.9rem}
+  .alert{align-self:stretch;background:var(--alert-soft);border:1.5px solid var(--alert);border-radius:14px;padding:14px}
+  .alert h3{margin:0 0 6px;color:var(--alert);font-size:1.05rem}
+  .calls{display:flex;gap:8px}
+  .call{flex:1;display:block;text-align:center;background:var(--alert);color:#fff;text-decoration:none;
+        border-radius:10px;padding:8px 4px;line-height:1.5}
+  .call small{display:block;font-size:.78rem}
+  .call b{display:block;font-size:1.25rem}
+  form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}
+  textarea{flex:1;font:inherit;resize:none;border:1.5px solid var(--line);border-radius:14px;padding:10px 14px;
+           max-height:120px;background:#fff;color:var(--ink)}
+  textarea:focus{outline:none;border-color:var(--main)}
+  button{font:inherit;cursor:pointer;background:var(--main);color:#fff;border:0;border-radius:14px;padding:11px 18px;font-weight:700}
+  button:disabled{opacity:.5;cursor:default}
+  .sos{margin-top:14px;text-align:center;font-size:.85rem;color:var(--muted)}
+  .sos a{color:var(--alert);font-weight:700;text-decoration:none;margin:0 4px;white-space:nowrap}
+  :focus-visible{outline:3px solid var(--main);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="brand" href="home.html">سند</a>
+    <a href="index.html">الفحص الأولي</a>
+  </header>
+  <div class="notice">مساعد للدعم الأولي، وليس بديلاً عن المختص. لا تشاركنا بياناتك الشخصية.</div>
+  <div id="log" aria-live="polite"></div>
+  <form id="f">
+    <textarea id="t" rows="1" placeholder="اكتب ما تشعر به…" aria-label="رسالتك"></textarea>
+    <button id="send" type="submit">إرسال</button>
+  </form>
+  <div class="sos">عند الخطر: <a href="tel:997">الإسعاف 997</a> · <a href="tel:911">الطوارئ 911</a> · <a href="tel:937">الصحة 937</a></div>
+</div>
+
+<script>
+const API = location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
+const log = document.getElementById("log");
+const form = document.getElementById("f");
+const input = document.getElementById("t");
+const sendBtn = document.getElementById("send");
+let history = [];
+
+function add(role, text){
+  const d = document.createElement("div");
+  d.className = "msg " + (role === "user" ? "me" : "bot");
+  d.textContent = text;           // textContent يمنع حقن HTML
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+function addEmergency(contacts){
+  const box = document.createElement("div");
+  box.className = "alert";
+  box.setAttribute("role", "alert");
+  box.innerHTML = '<h3>إذا كنت في خطر الآن</h3><div class="calls"></div>';
+  const calls = box.querySelector(".calls");
+  Object.entries(contacts).forEach(([name, num]) => {
+    const a = document.createElement("a");
+    a.className = "call"; a.href = "tel:" + num;
+    a.innerHTML = "<small></small><b></b>";
+    a.querySelector("small").textContent = name;
+    a.querySelector("b").textContent = num;
+    calls.appendChild(a);
+  });
+  log.appendChild(box);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function send(text){
+  history.push({role:"user", content:text});
+  add("user", text);
+  const wait = add("bot", "…"); wait.classList.add("typing");
+  sendBtn.disabled = true;
+  try{
+    const r = await fetch(API + "/api/chat", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({messages: history})
+    });
+    if(!r.ok) throw new Error("bad");
+    const d = await r.json();
+    wait.classList.remove("typing");
+    wait.textContent = d.reply;
+    history.push({role:"assistant", content:d.reply});
+    if(d.show_emergency) addEmergency(d.emergency_contacts);
+  }catch(e){
+    wait.classList.remove("typing");
+    wait.textContent = "تعذّر الاتصال بالخادم. تأكد أنه يعمل ثم حاول مرة أخرى.";
+    history.pop();
+  }
+  sendBtn.disabled = false;
+  input.focus();
+}
+
+form.addEventListener("submit", e => {
+  e.preventDefault();
+  const t = input.value.trim();
+  if(!t || sendBtn.disabled) return;
+  input.value = ""; input.style.height = "auto";
+  send(t);
+});
+
+input.addEventListener("keydown", e => {
+  if(e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); form.requestSubmit(); }
+});
+input.addEventListener("input", () => {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 120) + "px";
+});
+
+add("bot", "أهلاً بك، أنا مساعد سند. أسمعك بكل اهتمام. ما الذي تحب أن تشاركه اليوم؟");
+input.focus();
+</script>
+</body>
+</html>
